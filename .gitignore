@@ -1,0 +1,4 @@
+# Ignore everything except HTML files
+*.md
+.DS_Store
+knowledge/

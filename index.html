@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meridian Capital · AI 邮件系统 Q1 & Q2 分析</title>
+<style>
+:root {
+  --bg: #0d1117; --bg2: #161b22; --bg3: #21262d; --border: rgba(255,255,255,0.08);
+  --text: #e6edf3; --muted: #7d8590; --faint: #3d444d;
+  --green: #28c840; --red: #f85149; --amber: #e3b341; --purple: #b87fd9;
+  --c1:#1D9E75; --c2:#378ADD; --c3:#b87fd9;
+  --font: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font);line-height:1.65;min-height:100vh;display:flex;flex-direction:column}
+nav{position:sticky;top:0;z-index:100;background:rgba(13,17,23,.94);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);display:flex;align-items:center;height:52px;font-size:13px}
+.nav-inner{max-width:960px;width:100%;margin:0 auto;padding:0 40px}
+.nav-brand{font-weight:600;font-size:14px}
+.nav-brand span{color:var(--muted);font-weight:400}
+
+.page{max-width:960px;margin:0 auto;padding:0 40px;flex:1;display:flex;flex-direction:column;justify-content:center;padding-top:60px;padding-bottom:80px}
+
+.hero{text-align:center;margin-bottom:64px}
+.hero-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:var(--bg2);border:1px solid var(--border);font-size:12px;color:var(--muted);margin-bottom:20px}
+.hero-badge .dot{width:6px;height:6px;border-radius:50%;background:var(--green)}
+.hero h1{font-size:36px;font-weight:700;letter-spacing:-.025em;line-height:1.2;margin-bottom:12px}
+.hero h1 em{font-style:normal;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.hero p{font-size:15px;color:var(--muted);max-width:600px;margin:0 auto;line-height:1.75}
+
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:800px;margin:0 auto;width:100%}
+.card{display:block;background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:28px 28px 24px;text-decoration:none;color:var(--text);transition:border-color .2s,transform .15s,background .15s;position:relative;overflow:hidden}
+.card:hover{border-color:rgba(255,255,255,.2);transform:translateY(-3px);background:var(--bg3)}
+.card-q{border-top:3px solid var(--red)}
+.card-q q .c1{border-color:var(--red)}
+.card-num{font-size:13px;font-weight:700;letter-spacing:.05em;margin-bottom:12px}
+.card h2{font-size:22px;font-weight:700;margin-bottom:10px;letter-spacing:-.01em}
+.card .desc{font-size:13px;color:var(--muted);line-height:1.7;margin-bottom:18px}
+.card .meta{font-size:11px;color:var(--faint);font-family:monospace}
+.card .tag-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.tag{display:inline-block;padding:3px 10px;border-radius:6px;font-size:11px;font-weight:600;letter-spacing:.04em;border:1px solid}
+
+.arrow{position:absolute;bottom:16px;right:20px;font-size:18px;opacity:0;transform:translateX(-6px);transition:all .2s}
+.card:hover .arrow{opacity:1;transform:translateX(0)}
+
+.footer{text-align:center;padding:40px 0;font-size:12px;color:var(--faint);border-top:1px solid var(--border);margin-top:auto}
+
+@media(max-width:640px){
+  .cards{grid-template-columns:1fr}
+  .hero h1{font-size:24px}
+  .page{padding:40px 20px}
+}
+</style>
+</head>
+<body>
+<nav><div class="nav-inner"><span class="nav-brand">Meridian Capital <span>· AI Infra 分析</span></span></div></nav>
+
+<div class="page">
+  <section class="hero">
+    <div class="hero-badge"><span class="dot"></span> Take-Home Assignment · 2026</div>
+    <h1>AI 邮件系统的<em>两个系统性问题</em></h1>
+    <p>Meridian Capital（$2.15B AUM）的 CEO 邮件处理系统在想什么？两份深度分析，可视化系统管线中的信息衰减与不可观测性。</p>
+  </section>
+
+  <div class="cards">
+    <a href="Q1-决策分析.html" class="card" style="border-top:3px solid var(--red)">
+      <div class="card-num" style="color:var(--red)">Q1</div>
+      <h2>决策失败：合规超限被权威优先级消灭</h2>
+      <div class="desc">系统回答 BTC 仓位 8.2%，丢弃了周报中 15.7% 的合规超限告警。一周无人发现。</div>
+      <div class="tag-row">
+        <span class="tag" style="color:var(--amber);border-color:rgba(227,179,65,.3);background:rgba(227,179,65,.06)">数据冲突</span>
+        <span class="tag" style="color:var(--red);border-color:rgba(248,81,73,.3);background:rgba(248,81,73,.06)">信号衰减</span>
+        <span class="tag" style="color:#378ADD;border-color:rgba(55,138,221,.3);background:rgba(55,138,221,.06)">路由层</span>
+      </div>
+      <div class="meta">管线可视化 · 约束关联 · 语义标注</div>
+      <span class="arrow" style="color:var(--red)">→</span>
+    </a>
+
+    <a href="Q2-Prompt不可观测性.html" class="card" style="border-top:3px solid var(--purple)">
+      <div class="card-num" style="color:var(--purple)">Q2</div>
+      <h2>不可观测性：200K token 的 prompt 运行即销毁</h2>
+      <div class="desc">15+ 来源、10 个注入点组装的 prompt 无人可见。字段丢失、规则覆盖，数周无人发现。</div>
+      <div class="tag-row">
+        <span class="tag" style="color:var(--purple);border-color:rgba(184,127,217,.3);background:rgba(184,127,217,.06)">可观测性</span>
+        <span class="tag" style="color:#378ADD;border-color:rgba(55,138,221,.3);background:rgba(55,138,221,.06)">Provenance Trail</span>
+        <span class="tag" style="color:#28c840;border-color:rgba(40,200,64,.3);background:rgba(40,200,64,.06)">断言系统</span>
+      </div>
+      <div class="meta">注入管线 · 三层诊断 · 差分回放</div>
+      <span class="arrow" style="color:var(--purple)">→</span>
+    </a>
+  </div>
+</div>
+
+<footer class="footer">Meridian Capital · AI 邮件系统分析 · May 2026</footer>
+</body>
+</html>

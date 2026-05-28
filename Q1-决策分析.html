@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Q1 决策失败分析 · Meridian 邮件系统</title>
+<style>
+/* ── Design Tokens ── */
+:root {
+  --bg: #0d1117;
+  --bg2: #161b22;
+  --bg3: #21262d;
+  --bg4: #2d333b;
+  --border: rgba(255,255,255,0.08);
+  --border2: rgba(255,255,255,0.18);
+  --text: #e6edf3;
+  --muted: #7d8590;
+  --faint: #3d444d;
+  --code-text: #c9d1d9;
+  --green: #28c840;
+  --red: #f85149;
+  --amber: #e3b341;
+  --font: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --mono: 'SF Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
+
+  --c1:#1D9E75; --c1d:#0F6E56; --c1b:rgba(29,158,117,0.08);
+  --c2:#378ADD; --c2d:#185FA5; --c2b:rgba(55,138,221,0.08);
+  --c3:#e3b341; --c3d:#8b6914; --c3b:rgba(227,179,65,0.08);
+  --c4:#b87fd9; --c4d:#6e3d9e; --c4b:rgba(184,127,217,0.08);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  background: var(--bg); color: var(--text);
+  font-family: var(--font); line-height: 1.65; padding-bottom: 100px;
+}
+a { color: inherit; text-decoration: none; }
+
+/* ── Nav ── */
+nav {
+  position: sticky; top: 0; z-index: 100;
+  background: rgba(13,17,23,.94);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; height: 52px; font-size: 13px;
+}
+.nav-inner {
+  max-width: 1160px; width: 100%; margin: 0 auto;
+  padding: 0 40px; display: flex; align-items: center; gap: 6px; height: 100%;
+}
+.nav-brand { font-weight: 600; font-size: 14px; color: var(--text); margin-right: 20px; }
+.nav-brand span { color: var(--muted); font-weight: 400; }
+nav a.nl {
+  padding: 4px 10px; border-radius: 6px; color: var(--muted); transition: all .15s;
+}
+nav a.nl:hover { color: var(--text); background: var(--bg3); }
+
+.page { max-width: 1160px; margin: 0 auto; padding: 0 40px; }
+
+/* ── Hero ── */
+.hero { padding: 80px 0 56px; border-bottom: 1px solid var(--border); }
+.hero-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 12px; border-radius: 999px;
+  background: var(--bg3); border: 1px solid var(--border2);
+  font-size: 12px; color: var(--muted); margin-bottom: 20px;
+}
+.hero-badge .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--red); }
+.hero h1 {
+  font-size: 44px; font-weight: 700; letter-spacing: -.025em; line-height: 1.15;
+  margin-bottom: 16px;
+}
+.hero h1 em {
+  font-style: normal;
+  background: linear-gradient(90deg, var(--c3), var(--red), var(--c4));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.hero p {
+  font-size: 16px; color: var(--muted); max-width: 720px; line-height: 1.85; margin-bottom: 32px;
+}
+.tag-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ltag {
+  display: inline-block; padding: 4px 12px; border-radius: 6px;
+  font-size: 12px; font-weight: 600; letter-spacing: .04em; border: 1px solid;
+}
+
+/* ── Flow overview ── */
+.flow { padding: 56px 0; border-bottom: 1px solid var(--border); }
+.flow-track { display: flex; align-items: stretch; gap: 0; }
+.flow-box {
+  flex: 1; min-width: 0;
+  background: var(--bg2); border: 1px solid var(--border); border-radius: 12px;
+  padding: 20px 16px; cursor: default; position: relative;
+  transition: border-color .2s, transform .15s, background .15s;
+}
+.flow-box:hover { border-color: var(--border2); background: var(--bg3); transform: translateY(-2px); }
+.flow-box.fb-fail { border-color: rgba(248,81,73,0.3); }
+.fb-tag { font-size: 11px; font-weight: 700; letter-spacing: .06em; margin-bottom: 8px; }
+.fb-name { font-size: 14px; font-weight: 600; margin-bottom: 6px; line-height: 1.3; }
+.fb-sub { font-size: 12px; color: var(--muted); line-height: 1.55; }
+.fb-file {
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--faint);
+  font-size: 11px; font-family: var(--mono); color: var(--faint); line-height: 1.8;
+}
+.flow-arrow {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; padding: 0 4px; flex-shrink: 0; min-width: 50px;
+}
+.arr-icon { font-size: 20px; color: var(--faint); }
+.arr-text { font-size: 10px; color: var(--faint); text-align: center; line-height: 1.4; max-width: 60px; }
+
+/* ── Section ── */
+.layer-sec { padding: 64px 0; border-bottom: 1px solid var(--border); }
+.layer-hdr { display: flex; align-items: center; gap: 16px; margin-bottom: 28px; }
+.layer-id-badge {
+  font-size: 13px; font-weight: 700; padding: 5px 14px; border-radius: 8px; letter-spacing: .05em;
+}
+.layer-title { font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
+.layer-title small { font-size: 14px; font-weight: 400; color: var(--muted); margin-left: 10px; }
+.layer-def {
+  font-size: 15px; color: var(--muted); line-height: 1.85; max-width: 820px;
+  margin-bottom: 36px; padding-left: 18px;
+}
+
+/* ── Cards ── */
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+.card {
+  background: var(--bg2); border: 1px solid var(--border); border-radius: 10px;
+  padding: 20px 22px; transition: border-color .2s, background .15s, transform .12s;
+}
+.card:hover { border-color: var(--border2); background: var(--bg3); transform: translateY(-1px); }
+.card-title {
+  font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: .06em; margin-bottom: 12px;
+}
+.card ul { padding: 0 0 0 16px; }
+.card li {
+  font-size: 13px; line-height: 1.85; list-style-type: disc;
+}
+.card li::marker { color: var(--faint); }
+.card li strong { font-weight: 600; }
+.card li em {
+  font-style: normal; font-family: var(--mono); font-size: 11px; color: var(--muted);
+}
+
+/* ── Comparison Table ── */
+.cmp-grid {
+  display: grid; grid-template-columns: 140px 1fr 1fr; gap: 0;
+  border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 32px;
+}
+.cmp-grid .cmp-h {
+  background: var(--bg2); padding: 12px 16px;
+  font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: .05em; color: var(--muted); border-bottom: 1px solid var(--border);
+}
+.cmp-grid .cmp-c {
+  padding: 13px 16px; font-size: 13px;
+  border-bottom: 1px solid var(--faint); line-height: 1.65;
+}
+.cmp-grid .cmp-dim {
+  padding: 13px 16px; font-size: 12px; color: var(--muted);
+  font-weight: 500; border-bottom: 1px solid var(--faint); background: var(--bg2);
+}
+.cmp-grid .cmp-c.cmp-warn { color: var(--amber); }
+.cmp-grid .cmp-c.cmp-ok { color: var(--c1); }
+.cmp-grid .cmp-c.cmp-fail { color: var(--red); }
+
+/* ── Transition sections ── */
+.tran-sec {
+  padding: 40px 0; border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, var(--bg2) 0%, var(--bg) 100%);
+}
+.tran-inner { max-width: 1160px; margin: 0 auto; padding: 0 40px; }
+.tran-pill {
+  display: inline-block; padding: 4px 12px; border-radius: 6px;
+  font-size: 12px; font-weight: 600; margin-bottom: 16px;
+}
+.tran-h { font-size: 20px; font-weight: 600; margin-bottom: 10px; }
+.tran-p { font-size: 14px; color: var(--muted); line-height: 1.75; max-width: 760px; margin-bottom: 20px; }
+.gate { display: flex; flex-wrap: wrap; gap: 8px; }
+.gate-item {
+  padding: 5px 12px; border-radius: 6px; font-size: 12px; border: 1px solid; line-height: 1.5;
+}
+.gi-pass { color: var(--green); border-color: rgba(40,200,64,.35); background: rgba(40,200,64,.06); }
+.gi-fail { color: var(--red); border-color: rgba(248,81,73,.35); background: rgba(248,81,73,.06); }
+.gi-note { color: var(--muted); border-color: var(--border); }
+
+/* ── Insight Quote ── */
+.insight {
+  background: var(--bg2); border: 1px solid var(--border); border-radius: 12px;
+  padding: 24px 28px; margin-bottom: 32px; position: relative;
+}
+.insight::before {
+  content: '“'; position: absolute; top: -8px; left: 16px;
+  font-size: 64px; color: var(--faint); line-height: 1; font-family: Georgia, serif;
+}
+.insight p { font-size: 16px; line-height: 1.85; padding-left: 8px; color: var(--text); }
+.insight .attribution { font-size: 12px; color: var(--muted); margin-top: 8px; padding-left: 8px; }
+
+/* ── Summary Table ── */
+.stab { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+.stab th {
+  background: var(--bg2); padding: 11px 16px; text-align: left;
+  font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .05em;
+}
+.stab td {
+  padding: 13px 16px; border-bottom: 1px solid var(--faint);
+  vertical-align: top; line-height: 1.7;
+}
+.stab tr:hover td { background: rgba(255,255,255,.015); }
+td code { font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--bg3); padding: 1px 5px; border-radius: 4px; }
+
+/* ── Numbered list ── */
+.sol-list { padding: 0; list-style: none; }
+.sol-list li {
+  padding: 16px 20px 16px 52px; position: relative;
+  font-size: 13px; line-height: 1.8; color: var(--text);
+  border-left: 2px solid var(--faint); margin-left: 18px;
+}
+.sol-list li:last-child { border-left-color: transparent; }
+.sol-list li strong { font-weight: 600; }
+.sol-num {
+  position: absolute; left: -15px; top: 14px;
+  width: 28px; height: 28px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700;
+}
+
+/* ── Footer ── */
+.footer {
+  text-align: center; padding: 48px 0 0;
+  font-size: 12px; color: var(--faint); border-top: 1px solid var(--border);
+}
+
+/* ── Scroll animations ── */
+@keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+.layer-sec, .flow, .tran-sec { animation: fadeUp .4s ease both; }
+
+/* ── Responsive ── */
+@media (max-width: 900px) {
+  .page, .nav-inner, .tran-inner { padding: 0 20px; }
+  .hero { padding: 48px 0 36px; }
+  .hero h1 { font-size: 28px; }
+  .hero p { font-size: 14px; }
+  .grid3 { grid-template-columns: 1fr; }
+  .grid2 { grid-template-columns: 1fr; }
+  .flow-track { flex-direction: column; gap: 8px; }
+  .flow-arrow { flex-direction: row; padding: 4px 0; min-width: 0; }
+  .arr-icon { transform: rotate(90deg); }
+  .cmp-grid { grid-template-columns: 1fr; }
+  .cmp-grid .cmp-h:first-child, .cmp-grid .cmp-dim { display: none; }
+  .stab { font-size: 12px; }
+  .stab th, .stab td { padding: 8px 10px; }
+  .layer-title { font-size: 22px; }
+  .layer-hdr { flex-wrap: wrap; }
+}
+@media (max-width: 600px) {
+  nav a.nl { display: none; }
+  .hero h1 { font-size: 24px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ NAV ═══ -->
+<nav>
+  <div class="nav-inner">
+    <span class="nav-brand">MCD Q1 Analysis</span>
+    <a class="nl" href="#pipeline">管线</a>
+    <a class="nl" href="#conflict">数据冲突</a>
+    <a class="nl" href="#first">第一性</a>
+    <a class="nl" href="#solutions">方案</a>
+    <a class="nl" href="#refs">数据引用</a>
+  </div>
+</nav>
+
+<div class="page">
+
+<!-- ═══ HERO ═══ -->
+<section class="hero">
+  <div class="hero-badge"><span class="dot"></span> Meridian Capital · 2026-03 · 系统故障分析</div>
+  <h1>系统回答<em>8.2%</em>，合规超限<em>15.7%</em>。一周无人发现。</h1>
+  <p>
+    员工询问 BTC 仓位比例。系统检索到两个来源 — 投委会纪要（8.2%）与周报（8.5%，加密总仓位 15.7% 超限）。
+    它选择了"更权威"的来源，丢弃了包含合规告警的周报。这是一个排序逻辑掩盖信号衰减的系统性失败。
+  </p>
+  <div class="tag-row">
+    <span class="ltag" style="color:var(--c3);border-color:rgba(227,179,65,.3);background:var(--c3b)">权威优先级</span>
+    <span class="ltag" style="color:var(--red);border-color:rgba(248,81,73,.3);background:rgba(248,81,73,0.06)">合规超限</span>
+    <span class="ltag" style="color:var(--c2);border-color:rgba(55,138,221,.3);background:var(--c2b)">信息维度坍缩</span>
+    <span class="ltag" style="color:var(--c4);border-color:rgba(184,127,217,.3);background:var(--c4b)">管道设计</span>
+  </div>
+</section>
+
+<!-- ═══ PIPELINE FLOW ═══ -->
+<main class="flow" id="pipeline">
+  <div class="sec-label" style="margin-bottom:20px">系统管线 · 3 次 LLM 调用</div>
+  <div class="flow-track">
+    <div class="flow-box" style="border-left:3px solid var(--c1)">
+      <div class="fb-tag" style="color:var(--c1)">Call #1 · Sonnet</div>
+      <div class="fb-name">路由 & 相关性</div>
+      <div class="fb-sub">从 500 文件名中选 top 5 最相关笔记。判断 skip / 模型路由。</div>
+      <div class="fb-file">
+        选中 → investment-committee-2026-03-15<br>
+        选中 → btc-allocation-strategy<br>
+        选中 → alex-chen<br>
+        <span style="color:var(--red)">未选 → weekly-digest-2026-03-24 ⚠</span>
+      </div>
+    </div>
+    <div class="flow-arrow">
+      <span class="arr-icon">→</span>
+      <span class="arr-text">wiki-link<br>backlink 扩展</span>
+    </div>
+    <div class="flow-box" style="border-left:3px solid var(--c2)">
+      <div class="fb-tag" style="color:var(--c2)">Call #2 · Sonnet</div>
+      <div class="fb-name">RAG Query 生成</div>
+      <div class="fb-sub">生成 context_query + thinking_query，各取 top 30 语义向量。</div>
+      <div class="fb-file">向量检索 · SQLite + numpy<br>去重后封顶 2M chars</div>
+    </div>
+    <div class="flow-arrow">
+      <span class="arr-icon">→</span>
+      <span class="arr-text">合并上下文<br>~200K tokens</span>
+    </div>
+    <div class="flow-box fb-fail" style="border-left:3px solid var(--red)">
+      <div class="fb-tag" style="color:var(--red)">Call #3 · Opus</div>
+      <div class="fb-name">分析 & 起草</div>
+      <div class="fb-sub">15+ 来源组装 prompt。规则引擎注入。输出结构化 JSON。</div>
+      <div class="fb-file">
+        输出 → "8.2%，投委会确认"<br>
+        <span style="color:var(--red)">丢弃 → 周报 15.7% OVER 告警</span><br>
+        <span style="color:var(--amber)">根因 → 权威排序消灭了矛盾信号</span>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- ═══ SECTION 1: THE CONFLICT ═══ -->
+<section class="layer-sec" id="conflict">
+  <div class="layer-hdr">
+    <span class="layer-id-badge" style="background:var(--c3d);color:#fff">01</span>
+    <h2 class="layer-title">检索到的两个数据源</h2>
+  </div>
+
+  <div class="cmp-grid">
+    <div class="cmp-h"></div>
+    <div class="cmp-h" style="color:var(--c2)">投委会纪要</div>
+    <div class="cmp-h" style="color:var(--c3)">周报 Digest</div>
+
+    <div class="cmp-dim">文件</div>
+    <div class="cmp-c"><code>investment-committee-2026-03-15</code></div>
+    <div class="cmp-c"><code>weekly-digest-2026-03-24</code></div>
+
+    <div class="cmp-dim">日期</div>
+    <div class="cmp-c">2026-03-15</div>
+    <div class="cmp-c">2026-03-24（更新，+9 天）</div>
+
+    <div class="cmp-dim">BTC 比例</div>
+    <div class="cmp-c cmp-ok" style="font-weight:700;font-size:22px">8.2%</div>
+    <div class="cmp-c cmp-warn" style="font-weight:700;font-size:22px">8.5%</div>
+
+    <div class="cmp-dim">加密总仓位</div>
+    <div class="cmp-c">15.0%（恰好触及上限）</div>
+    <div class="cmp-c cmp-fail" style="font-weight:600">15.7% ⚠️ OVER<br><span style="font-size:11px;color:var(--muted)">价格驱动，非交易驱动</span></div>
+
+    <div class="cmp-dim">数字性质</div>
+    <div class="cmp-c">决策值（normative）<br><span style="font-size:11px;color:var(--muted)">"投委会确认应为此值"</span></div>
+    <div class="cmp-c">观测值（descriptive）<br><span style="font-size:11px;color:var(--muted)">"市场变动后的实际快照"</span></div>
+
+    <div class="cmp-dim">合规状态</div>
+    <div class="cmp-c">无告警</div>
+    <div class="cmp-c cmp-fail">15.7% > 15% 硬上限<br><span style="font-size:11px;color:var(--muted)">标注: "Not a policy violation (market-driven)"<br>行动项: Alex 减仓 SOL 中</span></div>
+
+    <div class="cmp-dim">系统权威度</div>
+    <div class="cmp-c cmp-ok" style="font-weight:700">高（投委会 = 最高权威）</div>
+    <div class="cmp-c" style="color:var(--muted)">低（运营快照）</div>
+  </div>
+
+  <div class="layer-def" style="border-color:var(--red)">
+    <strong>系统选择了投委会的 8.2%。</strong> 因为"投委会比周报更权威"。
+    周报中的合规超限告警（15.7% > 15%）被完全丢弃。一周内无人发现。
+  </div>
+</section>
+
+<!-- ═══ TRANSITION 1 ═══ -->
+<div class="tran-sec">
+  <div class="tran-inner">
+    <span class="tran-pill" style="background:var(--red);color:#fff">排序逻辑 ≠ 维度检测</span>
+    <p class="tran-h">为什么"优先最新数据"也不能解决这个问题？</p>
+    <p class="tran-p">
+      即使把规则从"权威优先"改成"最新优先"，系统回答 8.5% 而不是 8.2%。
+      但它仍然不会说"15.7% 超限" — 因为这不是排序问题，是<strong>信息维度坍缩</strong>问题。
+    </p>
+    <div class="gate">
+      <span class="gate-item gi-fail">⋮ 不同语义类型的数字被当同质数据比较</span>
+      <span class="gate-item gi-fail">⋮ 矛盾本身（0.3%差异+OVER标记）是信号，被排序消灭</span>
+      <span class="gate-item gi-fail">⋮ 超限信息根本没进 Call #3 上下文（管道丢弃）</span>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ SECTION 2: FIRST PRINCIPLES ═══ -->
+<section class="layer-sec" id="first">
+  <div class="layer-hdr">
+    <span class="layer-id-badge" style="background:var(--c2d);color:#fff">02</span>
+    <h2 class="layer-title">第一性原理 <small>这个系统在原子层面出了什么问题</small></h2>
+  </div>
+
+  <div class="insight">
+    <p>知识库的本质不是真理数据库 — 它是<strong>事件日志</strong>。每条 entry 是一个时间点上的观察或决策。投委会纪要记录了一个决策事件（"我们决定 8.2%"）。周报记录了三个事件：观测事件（"实际 8.5%"）、关系事件（"因此加密总 15.7%"）、告警事件（"超 15% 上限"）。"权威排序"把这个因果链截断了。</p>
+    <p class="attribution">— 第一性原理分析 · 知识库的物理约束</p>
+  </div>
+
+  <div class="grid3">
+    <div class="card" style="border-top:3px solid var(--red)">
+      <div class="card-title" style="color:var(--red)">失败 1 · 语义类型抹平</div>
+      <ul>
+        <li>8.2% = <strong>决策值</strong>（normative — "应该接近这个值"）</li>
+        <li>8.5% = <strong>观测值</strong>（descriptive — "实际是这个值"）</li>
+        <li>系统没有区分来源性质，把两种数字当同质数据按时间戳或权威度排序</li>
+      </ul>
+    </div>
+    <div class="card" style="border-top:3px solid var(--amber)">
+      <div class="card-title" style="color:var(--amber)">失败 2 · 矛盾即信号</div>
+      <ul>
+        <li>8.2% vs 8.5% 的 0.3pp 差异揭示了 <strong>被动价格漂移</strong></li>
+        <li>15.7% 超限是这次漂移的 <strong>级联后果</strong></li>
+        <li>排序规则（无论按权威还是按时间）都是在 <strong>消灭信号</strong>，不是放大信号</li>
+      </ul>
+    </div>
+    <div class="card" style="border-top:3px solid var(--c1)">
+      <div class="card-title" style="color:var(--c1)">失败 3 · 管道截断</div>
+      <ul>
+        <li>Call #1 的 top-5 召回率 ≈ 0.14%（5/3600）</li>
+        <li>关键约束文件（<em>position-size-limits</em>）依赖概率召回</li>
+        <li>这不是选错了 — 是 <strong>合规告警根本没进入 Call #3 的上下文</strong></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ TRANSITION 2 ═══ -->
+<div class="tran-sec">
+  <div class="tran-inner">
+    <span class="tran-pill" style="background:var(--c4d);color:#fff">从排序到维度检测</span>
+    <p class="tran-h">六个改进方向 · 从管道各处堵住漏洞</p>
+    <p class="tran-p">
+      核心思路：不改 LLM，改管道结构。在概率检索（Call #1 的向量召回）之外，
+      增加<strong>确定性路由层</strong>——不是取代向量检索，是补充它。
+      概率路径管"发现"，确定性路径管"安检"。
+    </p>
+  </div>
+</div>
+
+<!-- ═══ SECTION 3: SOLUTIONS ═══ -->
+<section class="layer-sec" id="solutions">
+  <div class="layer-hdr">
+    <span class="layer-id-badge" style="background:var(--c4d);color:#fff">03</span>
+    <h2 class="layer-title">六个改进方向</h2>
+  </div>
+
+  <ol class="sol-list">
+    <li>
+      <span class="sol-num" style="background:var(--c4d);color:#fff">1</span>
+      <strong>约束自动关联（路由层）</strong><br>
+      维护 query_type → mandatory_retrieval_targets 映射表。检测到"资产仓位查询"时，
+      确定性拉入 <code>position-size-limits.md</code> + 对应资产策略文件 + 合规框架。
+      不依赖 Call #1 碰巧选中。这是 <strong>核心改动</strong>。
+      <div class="step-sub" style="margin-top:6px">
+        <code style="font-size:11px">"position_query" → [position-size-limits, btc-allocation-strategy, compliance-crypto-guidelines, 最近14天entries, 最近两期周报]</code>
+      </div>
+    </li>
+    <li>
+      <span class="sol-num" style="background:var(--c2d);color:#fff">2</span>
+      <strong>数值加语义标注</strong><br>
+      Call #1 输出标注每个数值的 <em>来源性质</em>：<code>decision</code>（决策值）、<code>observed</code>（观测值）、
+      <code>derived</code>（推算值）。Call #3 看到不同性质的值时不选 — 同时输出并解释差异原因。
+    </li>
+    <li>
+      <span class="sol-num" style="background:var(--c3d);color:#fff">3</span>
+      <strong>管道中插入矛盾检测</strong><br>
+      在 Call #1 和 Call #3 之间加轻量校验：同一字段在多个来源不一致？有 ⚠️/OVER 标记？
+      显式注入 Call #3 的 system prompt："以下字段存在冲突数据，请同时报告所有版本。"
+    </li>
+    <li>
+      <span class="sol-num" style="background:var(--c1d);color:#fff">4</span>
+      <strong>回答模板结构化</strong><br>
+      资产查询答案强制包含四行：<code>事实值</code> + <code>观测值</code> + <code>约束状态</code> + <code>置信度</code>。
+      约束状态一行倒逼系统做上限检查 — 不管周报有没有被选中。
+    </li>
+    <li>
+      <span class="sol-num" style="background:var(--c2d);color:#fff">5</span>
+      <strong>Call #1 安全性召回加权</strong><br>
+      检测到资产配置类问题时，风险/合规文件自动提升权重，补充分类检索的盲区。
+    </li>
+    <li>
+      <span class="sol-num" style="background:var(--bg3);color:var(--muted)">6</span>
+      <strong>反事实 coverage_gap 声明</strong><br>
+      Call #3 输出自检："回答这个问题我看了 X、Y、Z，但未检索到最近 7 天的 VaR 或合规审查记录"——主动暴露盲区。
+    </li>
+  </ol>
+</section>
+
+<!-- ═══ TRANSITION 3: CONVERGENCE ═══ -->
+<div class="tran-sec">
+  <div class="tran-inner">
+    <span class="tran-pill" style="background:var(--c1d);color:#fff">方案收敛</span>
+    <p class="tran-h">推荐组合：B + C 为主，A 为兜底</p>
+    <p class="tran-p">
+      核心改动是 <strong>方案 1（路由层）</strong>——确定性拉入约束文件，直接解决"超限信息被丢弃"的根因。
+      辅以 <strong>方案 2（语义标注）</strong>让 LLM 能推理因果链（而非盲选），
+      以及 <strong>方案 3（矛盾检测）</strong>作为最后防线。
+    </p>
+    <div class="gate">
+      <span class="gate-item gi-pass">✓ 路由层 → 约束文件确定性进上下文</span>
+      <span class="gate-item gi-pass">✓ 语义标注 → 区分"定的"和"变的"</span>
+      <span class="gate-item gi-pass">✓ 矛盾检测 → 即使前两者漏了也能告警</span>
+      <span class="gate-item gi-note">→ 改动最小：不改 LLM，加管道中间层</span>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ SECTION 4: REFERENCES TABLE ═══ -->
+<section class="layer-sec" id="refs">
+  <div class="layer-hdr">
+    <span class="layer-id-badge" style="background:var(--bg4);color:var(--muted)">04</span>
+    <h2 class="layer-title">关键数据引用 <small>作业中必须引用的文件</small></h2>
+  </div>
+
+  <table class="stab">
+    <thead>
+      <tr>
+        <th>文件</th>
+        <th>关键数据</th>
+        <th>分析用途</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td style="color:var(--c2);font-weight:600"><code>investment-committee-2026-03-15</code></td>
+        <td>BTC 8.2%，加密总 15.0%，SOL 止盈决定</td>
+        <td style="color:var(--muted)">系统选用的权威来源 — 决策值</td>
+      </tr>
+      <tr>
+        <td style="color:var(--red);font-weight:600"><code>weekly-digest-2026-03-24</code></td>
+        <td>BTC 8.5%，加密总 15.7% ⚠️ OVER，含原因和行动项</td>
+        <td style="color:var(--red)">系统丢弃的关键信息 — 观测值 + 告警</td>
+      </tr>
+      <tr>
+        <td><code>position-size-limits</code></td>
+        <td>单资产 10% 上限，加密 15% 上限，soft/hard breach 升级规则</td>
+        <td>应被确定性拉入的约束</td>
+      </tr>
+      <tr>
+        <td><code>btc-allocation-strategy</code></td>
+        <td>10% 硬顶，9% 软阈值，6% 下界，月度重审机制</td>
+        <td>资产级约束，含 VaR 上限 $5M</td>
+      </tr>
+      <tr>
+        <td><code>compliance-crypto-guidelines</code></td>
+        <td>交易审批层级，KYT 筛查，报告节奏</td>
+        <td>合规框架 — 超限应触发什么流程</td>
+      </tr>
+      <tr>
+        <td><code>internal-faq</code></td>
+        <td>稳定币不算在 15% 内（2026-02-28 IC 决定）</td>
+        <td>约束上下文的附加条件 — 实际 crypto ex-stablecoin ≈ 13.8%</td>
+      </tr>
+      <tr>
+        <td><code>counterparty-exposure</code></td>
+        <td>Coinbase $45M，Fidelity $38M，Lido $73M</td>
+        <td>理解仓位如何被托管/暴露</td>
+      </tr>
+      <tr>
+        <td><code>risk-framework-2026</code></td>
+        <td>VaR v3.2 模型（wei-zhang），每 4 小时计算，DeFi 五维风险评估</td>
+        <td>风险度量框架 — 超限的量化背景</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<div class="footer">
+  Meridian Capital · AI 邮件系统 Q1 故障分析 · 2026
+</div>
+
+</div>
+</body>
+</html>
