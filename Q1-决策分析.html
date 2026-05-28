@@ -464,10 +464,10 @@ td code { font-family: var(--mono); font-size: 11px; color: var(--muted); backgr
   <ol class="sol-list">
     <li>
       <span class="sol-num" style="background:var(--c4d);color:#fff">1</span>
-      <strong>约束自动关联（路由层）</strong><br>
+      <strong>约束自动关联（路由层）</strong> — <em style="color:var(--green)">最小可行改动，单独实现即可阻止 Q1</em><br>
       维护 query_type → mandatory_retrieval_targets 映射表。检测到"资产仓位查询"时，
       确定性拉入 <code>position-size-limits.md</code> + 对应资产策略文件 + 合规框架。
-      不依赖 Call #1 碰巧选中。这是 <strong>核心改动</strong>。
+      不依赖 Call #1 碰巧选中。vault 文件遵循命名约定自动匹配，新文件加入时自动注册。
       <div class="step-sub" style="margin-top:6px">
         <code style="font-size:11px">"position_query" → [position-size-limits, btc-allocation-strategy, compliance-crypto-guidelines, 最近14天entries, 最近两期周报]</code>
       </div>
@@ -475,14 +475,16 @@ td code { font-family: var(--mono); font-size: 11px; color: var(--muted); backgr
     <li>
       <span class="sol-num" style="background:var(--c2d);color:#fff">2</span>
       <strong>数值加语义标注</strong><br>
-      Call #1 输出标注每个数值的 <em>来源性质</em>：<code>decision</code>（决策值）、<code>observed</code>（观测值）、
-      <code>derived</code>（推算值）。Call #3 看到不同性质的值时不选 — 同时输出并解释差异原因。
+      标注时机在 wiki-link backlink 扩展阶段（非 Call #1），此时系统已有文件内容。
+      根据 entry 上下文做规则分类：决策关键词 → <code>decision</code>，周报表格 → <code>observed</code>，研究备忘录 → <code>derived</code>。
+      分类器不依赖 LLM，纯规则驱动。
     </li>
     <li>
       <span class="sol-num" style="background:var(--c3d);color:#fff">3</span>
       <strong>管道中插入矛盾检测</strong><br>
-      在 Call #1 和 Call #3 之间加轻量校验：同一字段在多个来源不一致？有 ⚠️/OVER 标记？
-      显式注入 Call #3 的 system prompt："以下字段存在冲突数据，请同时报告所有版本。"
+      规则驱动的预处理器：扫描 vault 上下文，提取命名实体关联的数值，按来源分组。
+      同一 entity 在多来源中出现差异 > 阈值的数值 → 标记冲突。纯字符串/正则匹配。
+      冲突信息显式注入 Call #3 的 system prompt。
     </li>
     <li>
       <span class="sol-num" style="background:var(--c1d);color:#fff">4</span>
@@ -498,10 +500,31 @@ td code { font-family: var(--mono); font-size: 11px; color: var(--muted); backgr
     <li>
       <span class="sol-num" style="background:var(--bg3);color:var(--muted)">6</span>
       <strong>反事实 coverage_gap 声明</strong><br>
-      Call #3 输出自检："回答这个问题我看了 X、Y、Z，但未检索到最近 7 天的 VaR 或合规审查记录"——主动暴露盲区。
+      系统对照路由表的 mandatory 列表做 checkpoint——组装完成后检查哪些 mandatory 来源
+      实际进入了 context，报告缺失项。不是"猜测"盲区，是 checklist 自检。
     </li>
   </ol>
 </section>
+
+<!-- ═══ GRILL-TESTED BOUNDARIES ═══ -->
+<div class="tran-sec">
+  <div class="tran-inner">
+    <span class="tran-pill" style="background:var(--c3d);color:#fff">Grill-Tested · 设计边界确认</span>
+    <p class="tran-h">五个关键追问 —— 答案已收敛</p>
+    <p class="tran-p">
+      经过逐层追问确认的设计边界：路由表是半自动化命名约定映射（非每封邮件重判断）、
+      语义标注在 backlink 扩展阶段（非 Call #1）、矛盾检测是规则预处理器（非 LLM）、
+      coverage_gap 是 checklist 自检（非系统猜测盲区）、方案 1 单独实现即阻止 Q1。
+    </p>
+    <div class="gate">
+      <span class="gate-item gi-pass">✓ 路由表：vault 文件命名约定 → 自动注册 → 无需每封邮件重新判断</span>
+      <span class="gate-item gi-pass">✓ 语义标注：backlink 扩展阶段 + 规则关键词 → 不依赖 LLM</span>
+      <span class="gate-item gi-pass">✓ 矛盾检测：字符串/正则预处理器 → 不在 Call #3 内部</span>
+      <span class="gate-item gi-pass">✓ coverage_gap：对照路由表 checklist → 非系统猜测</span>
+      <span class="gate-item gi-note">→ 最小可行改动：方案 1（路由层）单独阻止 Q1</span>
+    </div>
+  </div>
+</div>
 
 <!-- ═══ TRANSITION 3: CONVERGENCE ═══ -->
 <div class="tran-sec">
