@@ -258,22 +258,22 @@ td code{font-family:var(--mono);font-size:11px;color:var(--muted);background:var
     <div class="card" style="border-top:3px solid var(--c1)">
       <div class="card-title" style="color:var(--c1)">层一 · Provenance Trail</div>
       <ul>
-        <li>来源清单：哪些文件被加载 <em>(content hash, not filename)</em></li>
+        <li>来源清单：文件 <em>content hash</em>（身份） + <em>field_completeness</em>（字段检查）</li>
+        <li>hash 确定"哪个版本"进入了 prompt；field_check 确定"哪些字段"真的在 prompt 里</li>
         <li>规则触发：哪些规则在哪个注入点生效</li>
         <li>注入时间线：每个注入点的操作顺序和覆盖记录</li>
-        <li>截断日志：哪些字段被 token 限制剪掉</li>
-        <li>字段完整性标记：关键字段是否存在</li>
-        <li><strong>成本：每次 2-5K tokens，永久存储</strong></li>
+        <li>截断日志：哪个字段被 token 限制剪掉 + <em>trail_itself_truncated</em> 标记</li>
+        <li><strong>成本：每次 2-5K tokens，硬截断上限 5K，永久存储</strong></li>
       </ul>
     </div>
     <div class="card" style="border-top:3px solid var(--c2)">
       <div class="card-title" style="color:var(--c2)">层二 · 声明式断言</div>
       <ul>
-        <li>prompt 组装完成后、送 LLM 前运行</li>
-        <li>纯字符串/正则匹配——不依赖 LLM</li>
-        <li>失败不阻塞 Call #3，标记 <em>assertion_failed</em></li>
-        <li>例：<em>ASSERT goals 加载 → prompt 必含 "owner"</em></li>
-        <li>例：<em>ASSERT 用户规则注入在系统指令之前</em></li>
+        <li>断言<strong>嵌入规则元数据</strong>，不维护独立配置——断言是规则的属性</li>
+        <li>规则定义：<em>rule_id + injection_point + requires_vault_type + requires_field</em></li>
+        <li>pipeline 注入规则时自动提取 <em>requires_*</em> 生成断言</li>
+        <li>冲突检测在编译期：矛盾断言拒绝加载</li>
+        <li>纯字符串/正则匹配——不依赖 LLM。失败不阻塞 Call #3</li>
         <li><strong>仪表盘红灯——即使没人看日志</strong></li>
       </ul>
     </div>
@@ -281,11 +281,11 @@ td code{font-family:var(--mono);font-size:11px;color:var(--muted);background:var
       <div class="card-title" style="color:var(--c3)">层三 · 差分回放</div>
       <ul>
         <li>层一发现异常或层二断言失败时触发</li>
-        <li>用相同输入 + 调整后的条件重新组装</li>
-        <li>比较两次 prompt 的差异</li>
-        <li>差异所在 = 根因所在</li>
-        <li>不需要真实发邮件——只需 prompt 组装</li>
-        <li><strong>成本极低，确定性定位</strong></li>
+        <li><strong>不跑真实 LLM</strong>——只跑 prompt 组装（纯字符串，完全确定性）</li>
+        <li>比较的是两次组装的 prompt 文本 diff，不是两次 LLM 输出的 diff</li>
+        <li>注入顺序错了、字段漏了 → prompt 文本层面即可见</li>
+        <li>不需要真实发邮件，不需要 LLM token 成本</li>
+        <li><strong>毫秒级完成，确定性定位</strong></li>
       </ul>
     </div>
   </div>
@@ -359,7 +359,14 @@ td code{font-family:var(--mono);font-size:11px;color:var(--muted);background:var
   </div>
 
   <div class="layer-def" style="border-color:var(--c1)">
-    <strong>Trail 的价值</strong>：不看 200K 的完整 prompt，看 16 行的 trail。第 4 行告诉你季报文件没入 vault 上下文（hash 不匹配）。第 7 行告诉你规则 R_LP_QTR 被注入了，但引用的 vault 类型不在上下文中。第 11 行断言自动捕获了类型不匹配。第 14 行记录了季报被截断的原因（relevance score 太低）。从发现到定位：<strong>不需要读源代码，不需要复现 prompt</strong>。
+    <strong>Trail 的价值</strong>：不看 200K 的完整 prompt，看 16 行的 trail。第 4 行告诉你季报文件没入 vault 上下文。第 7 行告诉你规则 R_LP_QTR 被注入了，但引用的 vault 类型不在上下文中。第 11 行断言自动捕获了类型不匹配。第 14 行记录了季报被截断的原因。从发现到定位：<strong>不需要读源代码，不需要复现 prompt</strong>。
+  </div>
+
+  <div class="gate" style="margin-top:16px">
+    <span class="gate-item gi-note" style="color:var(--amber);border-color:rgba(227,179,65,.3);background:rgba(227,179,65,.06)">设计边界：hash 是身份，field_completeness 是内容 — 两者互补</span>
+    <span class="gate-item gi-note" style="color:var(--purple);border-color:rgba(184,127,217,.3);background:rgba(184,127,217,.06)">设计边界：断言嵌入规则元数据，非独立配置 — 规则更新时断言自动更新</span>
+    <span class="gate-item gi-note" style="color:var(--c1);border-color:rgba(29,158,117,.3);background:rgba(29,158,117,.06)">设计边界：回放不跑 LLM — 只比较 prompt 文本 diff，完全确定性</span>
+    <span class="gate-item gi-note" style="color:var(--muted);border-color:var(--border)">设计边界：trail 硬截断 5K — 超了截断，标注 truncation flag，不设 trail-of-trail</span>
   </div>
 </section>
 
